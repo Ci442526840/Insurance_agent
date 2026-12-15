@@ -1,0 +1,51 @@
+# ============================================================
+# 安心保项目 · Git 忽略规则
+# 原则：密钥/环境/依赖/构建产物一律不入库，模板文件(.example)必须入库
+# ============================================================
+
+# ---------- 密钥与环境（最高优先级，切勿提交）----------
+.env
+.env.*
+!.env.example
+*/.env
+*/.env.*
+!*/.env.example
+# 服务器上填入真实 SiliconFlow Key 后的 Milvus 配置，仅提交空模板
+deploy/milvus/user.yaml
+!deploy/milvus/user.yaml.example
+
+# ---------- 工作区内部数据与临时文件 ----------
+.workbuddy/
+output/
+
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+*.so
+*.egg-info/
+.venv/
+venv/
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
+.coverage
+.ipynb_checkpoints/
+
+# ---------- Node / 前端 ----------
+node_modules/
+dist/
+build/
+*.tsbuildinfo
+.vite/
+
+# ---------- IDE 与编辑器 ----------
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# ---------- 日志与系统文件 ----------
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
