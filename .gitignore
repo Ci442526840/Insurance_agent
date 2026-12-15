@@ -30,6 +30,7 @@ venv/
 .pytest_cache/
 .coverage
 .ipynb_checkpoints/
+notebooks/
 
 # ---------- Node / 前端 ----------
 node_modules/
