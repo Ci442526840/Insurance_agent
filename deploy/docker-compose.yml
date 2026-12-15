@@ -65,16 +65,49 @@ services:
     networks:
       - insurance-net
 
+  # 官方标配：一次性以 root 把数据卷属主改为 milvus 用户（非 root 运行必需）。
+  # 没有这一步会重复 minio 的权限崩溃（Unable to write to the backend）。
+  milvus-volume-init:
+    image: milvusdb/milvus:v3.0.6
+    container_name: hm-milvus-volume-init
+    user: "0:0"
+    network_mode: none
+    read_only: true
+    restart: "no"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        uid="$$(id -u milvus)"
+        gid="$$(id -g milvus)"
+        marker="/var/lib/milvus/.milvus-volume-owner-$${uid}-$${gid}"
+        if [ ! -e "$${marker}" ]; then
+          echo "Preparing /var/lib/milvus for $${uid}:$${gid}"
+          chown -R "$${uid}:$${gid}" /var/lib/milvus
+          touch "$${marker}"
+          chown "$${uid}:$${gid}" "$${marker}"
+        fi
+    volumes:
+      - milvus_data:/var/lib/milvus
+
   milvus:
-    image: milvusdb/milvus:v3.0.0
+    # v3.0.0 正式版有 MixCoord/Proxy 争抢 19530 的 bug；换官方 v3.0.7
+    # 发布包实际使用的 v3.0.6 镜像（官方 compose 里 tag 即为 v3.0.6）。
+    image: milvusdb/milvus:v3.0.6
     container_name: hm-milvus
     depends_on:
+      milvus-volume-init:
+        condition: service_completed_successfully
       etcd:
         condition: service_healthy
       # minio 极简镜像无法做健康检查，改为只等容器启动。
       minio:
         condition: service_started
+    security_opt:
+      - seccomp:unconfined
     environment:
+      # 官方 v3.0 compose 必需：MinIO region，缺失会导致对象存储初始化异常。
+      MINIO_REGION: us-east-1
       ETCD_ENDPOINTS: etcd:2379
       MINIO_ADDRESS: minio:9000
       MINIO_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-minioadmin}
@@ -85,11 +118,13 @@ services:
       - "9091:9091"
     volumes:
       - milvus_data:/var/lib/milvus
-      - ./milvus/user.yaml:/milvus/configs/user.yaml:ro
+      # 排查期暂不挂载自造的 user.yaml；确认基础服务稳定后再按官方方式加回。
+      # - ./milvus/user.yaml:/milvus/configs/user.yaml:ro
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
       interval: 30s
-      timeout: 10s
+      start_period: 90s
+      timeout: 20s
       retries: 10
     restart: unless-stopped
     networks:
