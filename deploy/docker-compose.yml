@@ -47,8 +47,6 @@ services:
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin2026}
-      # 为镜像自带 mc 定义 local 别名，供下方健康检查使用。
-      MC_HOST_local: http://${MINIO_ROOT_USER:-minioadmin}:${MINIO_ROOT_PASSWORD:-minioadmin2026}@localhost:9000
     # Chainguard 镜像 entrypoint 即 minio 二进制，command 不加 minio 前缀。
     command: server /minio_data --console-address ":9001"
     ports:
@@ -56,12 +54,9 @@ services:
       - "${MINIO_CONSOLE_PORT:-9001}:9001"
     volumes:
       - minio_data:/minio_data
-    healthcheck:
-      # 最小化镜像无 curl，改用镜像自带的 mc（生产案例通用做法）。
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 30s
-      timeout: 10s
-      retries: 10
+    # 注意：chainguard/minio:latest 是极简镜像，只有 minio 二进制，
+    # 无 mc / curl / shell，任何基于这些工具的健康检查都会永远失败。
+    # minio 启动极快且稳定，这里不设 healthcheck，由 milvus 用 service_started 等待。
     restart: unless-stopped
     networks:
       - insurance-net
@@ -72,8 +67,9 @@ services:
     depends_on:
       etcd:
         condition: service_healthy
+      # minio 极简镜像无法做健康检查，改为只等容器启动。
       minio:
-        condition: service_healthy
+        condition: service_started
     environment:
       ETCD_ENDPOINTS: etcd:2379
       MINIO_ADDRESS: minio:9000
