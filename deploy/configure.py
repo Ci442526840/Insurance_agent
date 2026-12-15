@@ -2,7 +2,7 @@
 """安心保部署配置向导：一键启用 SiliconFlow 向量模型。
 
 用法（Windows 本地 / Linux 服务器均可，仅依赖 Python 标准库）：
-    python deploy/configure.py --siliconflow-key sk-xxxxxxxx
+    python deploy/configure.py --siliconflow-key 你的Key（pk- 或 sk- 开头均可）
 
 交互模式（不传 key 时按提示输入，输入不回显）：
     python deploy/configure.py
@@ -158,11 +158,7 @@ def main() -> int:
     args = build_parser().parse_args()
 
     sf_key = (args.siliconflow_key or prompt_secret("SiliconFlow API Key", "SILICONFLOW_KEY")).strip()
-    if not sf_key.startswith("sk-"):
-        print("[警告] SiliconFlow Key 通常以 sk- 开头，请确认输入是否正确。", file=sys.stderr)
-        if sys.stdin.isatty():
-            if input("仍要继续？(y/N): ").strip().lower() != "y":
-                return 1
+    # 不校验 Key 前缀：SiliconFlow 的 Key 以 pk- 或 sk- 开头均可能出现，以控制台实际值为准。
 
     # ---------- 1. 后端 env ----------
     base_lines = read_env(AGENT_ENV_EXAMPLE) or read_env(AGENT_ENV)
