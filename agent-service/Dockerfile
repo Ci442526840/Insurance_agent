@@ -2,7 +2,12 @@ FROM python:3.14-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    UV_PROJECT_ENVIRONMENT=/opt/venv
+    UV_PROJECT_ENVIRONMENT=/opt/venv \
+    PIP_INDEX_URL=https://mirrors.cloud.tencent.com/pypi/simple \
+    PIP_TIMEOUT=120 \
+    PIP_RETRIES=15 \
+    UV_HTTP_TIMEOUT=180 \
+    UV_RETRIES=15
 
 WORKDIR /app
 
