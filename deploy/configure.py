@@ -95,8 +95,37 @@ def update_yaml_apikey(path: Path, apikey: str, dry_run: bool) -> bool:
     真实 user.yaml 含密钥、已被 .gitignore 忽略，新克隆的仓库中不存在。
     此时自动从 user.yaml.example 模板生成，保证全新服务器一键可用。
     """
-    if not path.exists():
-        template = path.with_name(path.name + ".example")
+    # 模板固定在项目内，不依赖传入文件名（缩进重建等分支都要用它）。
+    template = ROOT / "deploy" / "milvus" / "user.yaml.example"
+
+    # Docker 挂载宿主机不存在的路径时会自动创建同名空目录。若上一步曾注释掉
+    # user.yaml 挂载、恢复挂载后未生成文件就 up，user.yaml 就会变成目录，
+    # 直接 read_text() 会抛 IsADirectoryError。这里显式识别并清理。
+    if path.is_dir():
+        if dry_run:
+            print(f"[预演] {path.relative_to(ROOT)} 是目录（Docker 挂载误建），需删除后从模板生成")
+            return True
+        try:
+            path.rmdir()  # 仅空目录可删，非空则不冒险
+        except OSError:
+            print(
+                f"[错误] {path.relative_to(ROOT)} 是非空目录，请确认内容后手动删除：\n"
+                f"       rm -rf {path}",
+                file=sys.stderr,
+            )
+            return False
+        print(f"[已清理] {path.relative_to(ROOT)}: 移除 Docker 挂载误建的空目录")
+
+    need_template = not path.exists()
+    if not need_template:
+        text = path.read_text(encoding="utf-8")
+        # 顶格 apikey 说明缩进丢失（手工误写/粘贴丢空格），Milvus 解析不到凭据。
+        # 直接按模板重建，避免只替换 key 却留下错误层级。
+        if re.search(r"(?m)^apikey\s*:", text):
+            need_template = True
+            print(f"[已修正] {path.relative_to(ROOT)}: 缩进错误，将从模板重建")
+
+    if need_template:
         if not template.exists():
             print(f"[警告] 未找到 {path.relative_to(ROOT)} 或其模板 {template.relative_to(ROOT)}")
             return False
@@ -104,8 +133,6 @@ def update_yaml_apikey(path: Path, apikey: str, dry_run: bool) -> bool:
             print(f"[预演] 将从模板生成 {path.relative_to(ROOT)} 并写入重排 Key ({mask(apikey)})")
             return True
         text = template.read_text(encoding="utf-8")
-    else:
-        text = path.read_text(encoding="utf-8")
     pattern = re.compile(r"(?m)^(\s*apikey:\s*)(.*?)\s*$")
     match = pattern.search(text)
     if not match:
