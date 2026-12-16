@@ -1,4 +1,5 @@
 from pwdlib import PasswordHash
+from sqlalchemy.exc import IntegrityError
 
 from app.core.security import create_access_token
 from app.modules.auth.exception import (
@@ -37,17 +38,23 @@ class AuthService:
         if await self.repository.find_by_email(request.email):
             raise UserAlreadyExistsError("邮箱已被注册")
 
-        async with self.session.begin():
-            user = User(
-                username=request.username,
-                email=request.email,
-                password_hash=password_hash.hash(request.password),
-                display_name=request.display_name or request.username,
-                status="active",
-            )
-            await self.repository.add(user)
-            await self.session.flush()
-            await self.session.refresh(user)
+        # get_session 使用 autobegin：上面的查询已隐式开启事务，
+        # 不能再调用 session.begin()，否则抛 "A transaction is already begun" 导致 500。
+        user = User(
+            username=request.username,
+            email=request.email,
+            password_hash=password_hash.hash(request.password),
+            display_name=request.display_name or request.username,
+            status="active",
+        )
+        self.session.add(user)
+        try:
+            await self.session.flush()  # 触发唯一约束校验并拿到自增 id
+            await self.session.commit()
+        except IntegrityError:
+            # 并发注册撞唯一索引时转成业务异常，避免 500
+            await self.session.rollback()
+            raise UserAlreadyExistsError("用户名或邮箱已被注册") from None
 
         return self._issue_token(user)
 
