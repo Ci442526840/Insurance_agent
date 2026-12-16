@@ -9,6 +9,28 @@ import type {
 
 export const API_BASE = '/api/v1';
 
+/** 从本地会话读取 token；无会话/过期时返回 null。 */
+function getToken(): string | null {
+  try {
+    const raw = window.localStorage.getItem('insurance-mall-auth-v2');
+    if (!raw) return null;
+    const session = JSON.parse(raw) as { token?: string };
+    return session.token ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** 统一的认证头：带 Bearer token 时自动注入。 */
+function authHeaders(extra?: Record<string, string>): Record<string, string> {
+  const token = getToken();
+  return {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...extra,
+  };
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -19,14 +41,67 @@ export class ApiError extends Error {
   }
 }
 
+interface AuthWireUser {
+  id: number;
+  username: string;
+  email: string;
+  display_name: string | null;
+}
+
+interface AuthWire {
+  access_token: string;
+  token_type: string;
+  user: AuthWireUser;
+}
+
+function toSession(data: AuthWire): import('./types').AuthSession {
+  return {
+    token: data.access_token,
+    user: {
+      id: data.user.id,
+      username: data.user.username,
+      email: data.user.email,
+      displayName: data.user.display_name,
+    },
+  };
+}
+
+async function postAuth(path: string, body: object): Promise<import('./types').AuthSession> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => null);
+    throw new ApiError(error?.message ?? '认证失败，请稍后重试', response.status);
+  }
+  return toSession((await response.json()) as AuthWire);
+}
+
+export function login(username: string, password: string): Promise<import('./types').AuthSession> {
+  return postAuth('/auth/login', { username, password });
+}
+
+export function register(
+  username: string,
+  email: string,
+  password: string,
+  displayName?: string,
+): Promise<import('./types').AuthSession> {
+  return postAuth('/auth/register', {
+    username,
+    email,
+    password,
+    display_name: displayName,
+  });
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
     ...init,
     credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      ...init?.headers,
-    },
+    headers: authHeaders(init?.headers as Record<string, string> | undefined),
   });
   if (!response.ok) {
     const error = await response.json().catch(() => null);
@@ -43,11 +118,10 @@ async function authorizedBusinessRequest<T>(
   const response = await fetch(`${API_BASE}${path}`, {
     ...init,
     credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
+    headers: authHeaders({
       'x-user-id': String(userId),
-      ...init?.headers,
-    },
+      ...(init?.headers as Record<string, string> | undefined),
+    }),
   });
   if (!response.ok) {
     const error = await response.json().catch(() => null);
@@ -66,11 +140,10 @@ async function agentRequest<T>(
 ): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
     ...init,
-    headers: {
-      'Content-Type': 'application/json',
+    headers: authHeaders({
       'x-user-id': String(userId),
-      ...init?.headers,
-    },
+      ...(init?.headers as Record<string, string> | undefined),
+    }),
   });
   if (!response.ok) {
     const error = await response.json().catch(() => null);
@@ -194,10 +267,7 @@ export async function streamChat(
 ): Promise<void> {
   const response = await fetch(`${API_BASE}/chat`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-user-id': String(userId),
-    },
+    headers: authHeaders({ 'x-user-id': String(userId) }),
     body: JSON.stringify({ thread_id: threadId, ...input }),
   });
   if (!response.ok || !response.body) {

@@ -47,6 +47,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+from app.modules.auth.router import router as auth_router
 from app.modules.product.router import router as product_router
 from app.modules.chat_threads.router import router as chat_thread_router
 from app.modules.chat.router import router as chat_router
@@ -55,6 +56,7 @@ from app.modules.policy.router import router as policy_router
 from app.modules.claim.router import router as claim_router
 from app.modules.claim.router import claim_guide_router
 
+app.include_router(auth_router)
 app.include_router(product_router)
 app.include_router(chat_thread_router)
 app.include_router(chat_router)

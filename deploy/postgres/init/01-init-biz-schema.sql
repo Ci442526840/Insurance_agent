@@ -208,7 +208,7 @@ VALUES (
     1,
     'demo',
     'demo@example.com',
-    '$2a$12$demo.password.hash.placeholder',
+    '$argon2id$v=19$m=65536,t=3,p=4$xOZiocflWauqUytFTwI1qA$rsaIoNGaUD6EYqmsVfonPqILSEQa/FFWwdyXJ+GCNNg',
     '演示用户',
     'active'
 )
