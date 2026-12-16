@@ -7,6 +7,7 @@ from langgraph.types import interrupt
 
 from app.agents.audit import audit_tool
 from app.core.config import settings
+from app.core.logging import get_logger
 from app.infra.database import AsyncSessionFactory
 from app.modules.product.service import ProductService
 from app.modules.product.models import Product
@@ -14,6 +15,8 @@ from app.modules.insurance_plan.service import InsurancePlanService
 from app.modules.insurance_plan.schemas import PlanCreateIn
 
 from app.rag import retriever
+
+logger = get_logger(__name__)
 
 
 @tool
@@ -60,7 +63,19 @@ async def retrieve_insurance_clause(
     Returns:
         dict: sources、best_score、need_refine 与提示信息。
     """
-    scored = await retriever.retrieve_with_scores(query, k, product_id)
+    try:
+        scored = await retriever.retrieve_with_scores(query, k, product_id)
+    except Exception as exc:
+        # 检索后端（Milvus/重排/向量）临时异常时降级返回，避免单个工具异常
+        # 冒泡到图执行层，导致整条对话中断（用户侧表现为消息发出后无回复）。
+        logger.error("条款检索失败，降级返回空结果", error_type=type(exc).__name__, error=str(exc)[:300])
+        return {
+            "sources": [],
+            "best_score": 0.0,
+            "need_refine": False,
+            "message": "条款检索服务暂时不可用，请如实告知用户暂无法查询条款，不要编造条款内容。",
+        }
+
     sources = [
         {
             "source_id": f"ref-{index:03d}",

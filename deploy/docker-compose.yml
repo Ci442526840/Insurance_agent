@@ -118,8 +118,11 @@ services:
       - "9091:9091"
     volumes:
       - milvus_data:/var/lib/milvus
-      # 排查期暂不挂载自造的 user.yaml；确认基础服务稳定后再按官方方式加回。
-      # - ./milvus/user.yaml:/milvus/configs/user.yaml:ro
+      # 服务端重排模型（bge-reranker-v2-m3）的 SiliconFlow 凭据。
+      # 由 deploy/configure.py 生成；缺失会导致条款检索 hybrid_search 报
+      # "rerank_builder: missing credentials config" 并中断对话。
+      # 注意：部署前必须先运行 configure.py 生成 user.yaml，否则此挂载会创建空目录导致 Milvus 启动失败。
+      - ./milvus/user.yaml:/milvus/configs/user.yaml:ro
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
       interval: 30s
