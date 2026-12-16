@@ -63,7 +63,6 @@ export default function App() {
       <ApplicationPage
         session={session}
         onBack={() => navigate('/advisor')}
-        onSessionExpired={sessionExpired}
       />
     );
   }

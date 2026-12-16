@@ -112,6 +112,21 @@ export interface AdditionalPolicy {
   [key: string]: unknown;
 }
 
+export interface AdditionalClaim {
+  id?: string;
+  claim_number?: string | null;
+  claim_type?: string | null;
+  status?: string | null;
+  status_message?: string | null;
+  amount?: number | string | null;
+  description?: string | null;
+  policy_number?: string | null;
+  product_name?: string | null;
+  submitted_at?: string | null;
+  updated_at?: string | null;
+  [key: string]: unknown;
+}
+
 export interface HandoffInfo {
   status: string;
   reason?: string | null;
@@ -123,4 +138,5 @@ export type AdditionalInfo =
   | { type: 'clause_sources'; sources: ClauseSource[] }
   | { type: 'products'; title: string; products: AdditionalProduct[] }
   | { type: 'policies'; title: string; policies: AdditionalPolicy[] }
+  | { type: 'claims'; title: string; claims: AdditionalClaim[] }
   | { type: 'handoff'; handoff: HandoffInfo };

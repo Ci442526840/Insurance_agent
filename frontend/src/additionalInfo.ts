@@ -1,9 +1,12 @@
-import type { AdditionalInfo, AdditionalPolicy, AdditionalProduct, ClauseSource, HandoffInfo } from './types';
+import type { AdditionalClaim, AdditionalInfo, AdditionalPolicy, AdditionalProduct, ClauseSource, HandoffInfo } from './types';
 
 export function normalizeAdditionalInfo(raw: unknown): AdditionalInfo[] {
   if (!raw) return [];
   if (Array.isArray(raw)) {
     if (looksLikePolicies(raw)) return policyInfo(raw);
+    if (raw.some((item) => Boolean(item) && typeof item === 'object' && looksLikeClaim(item as Record<string, unknown>))) {
+      return claimInfo(raw);
+    }
     return productInfo(raw, inferProductTitle(raw));
   }
   if (typeof raw !== 'object') return [];
@@ -13,14 +16,16 @@ export function normalizeAdditionalInfo(raw: unknown): AdditionalInfo[] {
   const wrappedSources = record.clause_sources ?? record.sources;
   const wrappedProducts = record.plan_items ?? record.candidate_products ?? record.candidates_products;
   const wrappedPolicies = record.policies ?? record.policy_items;
+  const wrappedClaims = record.claims ?? record.claim_records;
   const wrappedHandoff = record.handoff;
 
-  // P2 起一个回复可能同时包含保单卡片与条款引用，不能互相覆盖。
+  // 一个回复可能同时包含保单、理赔卡片与条款引用，不能互相覆盖。
   if (wrappedSources) result.push(...sourceInfo(wrappedSources));
   if (wrappedProducts) {
     result.push(...productInfo(wrappedProducts, record.plan_items ? '推荐方案产品' : '候选产品'));
   }
   if (wrappedPolicies) result.push(...policyInfo(wrappedPolicies));
+  if (wrappedClaims) result.push(...claimInfo(wrappedClaims));
   if (wrappedHandoff && typeof wrappedHandoff === 'object') {
     result.push({ type: 'handoff', handoff: wrappedHandoff as HandoffInfo });
   }
@@ -46,6 +51,29 @@ function productInfo(raw: unknown, title: string): AdditionalInfo[] {
 function policyInfo(raw: unknown): AdditionalInfo[] {
   const policies = normalizePolicies(raw);
   return policies.length ? [{ type: 'policies', title: '保单信息', policies }] : [];
+}
+
+function claimInfo(raw: unknown): AdditionalInfo[] {
+  const claims = normalizeClaims(raw);
+  return claims.length ? [{ type: 'claims', title: '理赔记录', claims }] : [];
+}
+
+function normalizeClaims(raw: unknown): AdditionalClaim[] {
+  const entries = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === 'object'
+      ? Object.values(raw as Record<string, unknown>)
+      : [];
+  return entries.filter((item): item is AdditionalClaim =>
+    Boolean(item) && typeof item === 'object' && looksLikeClaim(item as Record<string, unknown>),
+  );
+}
+
+function looksLikeClaim(record: Record<string, unknown>): boolean {
+  return Boolean(
+    record.claim_number || record.claim_type || record.status_message ||
+    record.status || record.submitted_at,
+  );
 }
 
 function normalizeSources(raw: unknown): ClauseSource[] {

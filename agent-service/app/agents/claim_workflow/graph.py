@@ -292,6 +292,8 @@ async def answer(state: ClaimState) -> dict[str, Any]:
     additional_info: list[dict[str, Any]] = []
     if policies:
         additional_info.append({"policies": policies})
+    if claims:
+        additional_info.append({"claims": claims})
     if sources:
         additional_info.append({"clause_sources": sources})
 

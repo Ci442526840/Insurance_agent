@@ -3,6 +3,8 @@ from uuid import UUID
 from langchain_core.messages import HumanMessage, AIMessage
 from sqlalchemy.ext.asyncio import AsyncSession
 from langgraph.graph.state import CompiledStateGraph
+
+from app.agents.extra_info import collect_tool_extras, merge_extras
 from .repository import ChatThreadRepository
 from .models import ChatThread
 from .exception import ChatThreadNotFoundError
@@ -78,14 +80,12 @@ class ChatThreadService:
         snapshot = await self.agent.aget_state(config)
         values = snapshot.values or {}
 
-        # 附加信息按接口文档对象形态返回；兼容子图写入的 list[dict]
-        extra = values.get("additional_info")
-        if isinstance(extra, list):
-            merged = {}
-            for item in extra:
-                if isinstance(item, dict):
-                    merged.update(item)
-            extra = merged or None
+        # 附加信息按接口文档对象形态返回；兼容子图写入的 list[dict]。
+        # 顾问工具的条款引用/产品卡片从本轮工具消息还原，与子图数据合并。
+        extra = merge_extras(
+            values.get("additional_info"),
+            collect_tool_extras(values.get("messages")),
+        )
 
         messages = []
         for message in values.get("messages", []):

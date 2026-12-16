@@ -8,6 +8,7 @@ from langgraph.types import Command
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.context import InsuranceAgentContext
+from app.agents.extra_info import collect_tool_extras, merge_extras
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.modules.chat.schemas import ChatRequest
@@ -156,7 +157,12 @@ class ChatService:
                         yield ServerSentEvent(data=message.text, event="message")
                         emitted += 1
                         break
-            extra = self._merge_extra(values.get("additional_info"))
+            # 子图写入的附加信息（保单/转人工等）优先，顾问工具的条款引用/产品
+            # 卡片从本轮 ToolMessage 还原，二者合并后统一下发。
+            extra = merge_extras(
+                values.get("additional_info"),
+                collect_tool_extras(values.get("messages")),
+            )
             if extra:
                 yield ServerSentEvent(data=extra, event="additional_info")
             pending = self._get_interrupt(snapshot)

@@ -10,13 +10,11 @@ import {
 import { Alert, Button, Steps } from 'antd';
 import { useState } from 'react';
 
-import { ApiError, markPlanItemInsured } from './api';
 import type { AuthSession } from './types';
 
 interface ApplicationPageProps {
   session: AuthSession;
   onBack: () => void;
-  onSessionExpired: () => void;
 }
 
 const APPLICATION_STEPS = [
@@ -27,32 +25,20 @@ const APPLICATION_STEPS = [
   { title: '确认支付', icon: <CheckCircleOutlined /> },
 ];
 
-export function ApplicationPage({ session, onBack, onSessionExpired }: ApplicationPageProps) {
+export function ApplicationPage({ session, onBack }: ApplicationPageProps) {
   const params = new URLSearchParams(window.location.search);
   const productId = params.get('product_id');
-  const planId = params.get('plan_id');
-  const itemId = params.get('item_id');
   const [currentStep, setCurrentStep] = useState(0);
   const [paying, setPaying] = useState(false);
   const [paid, setPaid] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   async function pay() {
-    if (!planId || !itemId || paying || paid) return;
+    if (paying || paid) return;
     setPaying(true);
-    setError(null);
-    try {
-      await markPlanItemInsured(session.user.id, planId, itemId);
-      setPaid(true);
-    } catch (reason) {
-      if (reason instanceof ApiError && reason.status === 401) {
-        onSessionExpired();
-        return;
-      }
-      setError(reason instanceof Error ? reason.message : '支付失败，请稍后重试');
-    } finally {
-      setPaying(false);
-    }
+    // 演示版：支付为虚拟流程，不调用后端接口，也不改动真实保单状态。
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    setPaying(false);
+    setPaid(true);
   }
 
   const isLastStep = currentStep === APPLICATION_STEPS.length - 1;
@@ -81,26 +67,17 @@ export function ApplicationPage({ session, onBack, onSessionExpired }: Applicati
 
         <section className="application-flow">
           <Steps current={paid ? APPLICATION_STEPS.length : currentStep} items={APPLICATION_STEPS} />
-          {error ? <Alert showIcon type="error" message={error} /> : null}
           {paid ? (
             <Alert
               showIcon
               type="success"
-              message="投保成功"
-              description="保单状态已更新为投保成功，后续可以在理赔演示中查询到这份保单。"
+              message="投保成功（演示）"
+              description="这是虚拟支付流程，未产生真实订单或保单。你可以回到顾问，体验保单与理赔查询。"
             />
           ) : (
             <div className="application-step-body">
               <h2>{APPLICATION_STEPS[currentStep].title}</h2>
               <p>演示版本暂不填写本步骤内容，点击按钮直接进入下一步。</p>
-              {!planId || !itemId ? (
-                <Alert
-                  showIcon
-                  type="warning"
-                  message="缺少方案项信息"
-                  description="当前入口没有携带 plan_id 或 item_id，无法在支付后更新投保状态。请从保险方案产品卡片进入投保流程。"
-                />
-              ) : null}
               <div className="application-actions">
                 {currentStep > 0 ? (
                   <Button onClick={() => setCurrentStep((step) => step - 1)}>上一步</Button>
@@ -110,10 +87,9 @@ export function ApplicationPage({ session, onBack, onSessionExpired }: Applicati
                     type="primary"
                     icon={<PayCircleOutlined />}
                     loading={paying}
-                    disabled={!planId || !itemId}
                     onClick={() => void pay()}
                   >
-                    支付
+                    支付（演示）
                   </Button>
                 ) : (
                   <Button type="primary" onClick={() => setCurrentStep((step) => step + 1)}>

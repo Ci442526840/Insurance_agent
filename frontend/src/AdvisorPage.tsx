@@ -28,7 +28,7 @@ import {
 } from './api';
 import { formatCategoryLabel } from './categoryLabels';
 import { MarkdownMessage } from './MarkdownMessage';
-import type { AdditionalInfo, AdditionalPolicy, AdditionalProduct, AuthSession, ClauseSource, PlanInterrupt } from './types';
+import type { AdditionalClaim, AdditionalInfo, AdditionalPolicy, AdditionalProduct, AuthSession, ClauseSource, PlanInterrupt } from './types';
 import type { ChatMessage, ChatThread } from './types';
 
 interface AdvisorPageProps {
@@ -561,6 +561,7 @@ function MessageContent({
         planItemStatuses={planItemStatuses}
       />
       <PolicyInfoPanel info={message.additionalInfo} />
+      <ClaimInfoPanel info={message.additionalInfo} />
       <HandoffInfoPanel info={message.additionalInfo} />
     </>
   );
@@ -821,6 +822,98 @@ function formatPolicyStatus(value: unknown): string {
       return '已终止';
     default:
       return textOf(value || '未知');
+  }
+}
+
+function ClaimInfoPanel({ info }: { info: AdditionalInfo[] | undefined }) {
+  const groups = (info ?? []).filter((item): item is Extract<AdditionalInfo, { type: 'claims' }> =>
+    item.type === 'claims',
+  );
+  if (groups.length === 0) return null;
+  return (
+    <div className="additional-claims">
+      {groups.map((group, groupIndex) => (
+        <section key={`${group.title}-${groupIndex}`}>
+          <h4>{group.title}</h4>
+          <div className="claim-card-grid">
+            {group.claims.map((claim, index) => (
+              <ClaimInfoCard claim={claim} key={textOf(claim.id ?? claim.claim_number ?? index)} />
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function ClaimInfoCard({ claim }: { claim: AdditionalClaim }) {
+  const status = textOf(claim.status).toLowerCase();
+  return (
+    <article className="claim-card">
+      <div className="claim-card__top">
+        <div>
+          <strong>{textOf(claim.product_name || '理赔记录')}</strong>
+          {claim.claim_number ? <span>{textOf(claim.claim_number)}</span> : null}
+        </div>
+        <em className={`claim-status claim-status--${status || 'unknown'}`}>
+          {formatClaimStatus(status)}
+        </em>
+      </div>
+      <dl>
+        {claim.claim_type ? <ClaimField label="理赔类型" value={formatClaimType(textOf(claim.claim_type))} /> : null}
+        {claim.policy_number ? <ClaimField label="关联保单" value={textOf(claim.policy_number)} /> : null}
+        {claim.amount !== null && claim.amount !== undefined ? (
+          <ClaimField label="理赔金额" value={`¥${formatMoney(claim.amount)}`} />
+        ) : null}
+        <ClaimField label="提交时间" value={formatDate(claim.submitted_at)} />
+        <ClaimField label="最近更新" value={formatDate(claim.updated_at)} />
+      </dl>
+      {claim.status_message ? <p className="claim-card__message">{textOf(claim.status_message)}</p> : null}
+      {claim.description ? <p className="claim-card__desc">{textOf(claim.description)}</p> : null}
+    </article>
+  );
+}
+
+function ClaimField({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>{value || '未提供'}</dd>
+    </div>
+  );
+}
+
+function formatClaimStatus(status: string): string {
+  switch (status) {
+    case 'submitted':
+      return '已提交';
+    case 'reviewing':
+      return '审核中';
+    case 'approved':
+      return '已通过';
+    case 'paid':
+      return '已赔付';
+    case 'rejected':
+      return '已拒赔';
+    case 'draft':
+      return '草稿';
+    default:
+      return status ? status : '未知';
+  }
+}
+
+function formatClaimType(type: string): string {
+  switch (type) {
+    case 'medical':
+      return '医疗';
+    case 'accident':
+      return '意外';
+    case 'critical_illness':
+      return '重疾';
+    case 'death':
+      return '身故';
+    default:
+      return type;
   }
 }
 
@@ -1122,7 +1215,11 @@ function ProductStatusAction({
   status: ProductPlanStatus;
   onApplyProduct: (target: ApplyProductTarget) => void;
 }) {
-  const canApply = status !== 'insured' && productId !== null && planId !== null && itemId !== null;
+  // 演示版：投保为虚拟流程，缺少 plan_id/item_id 时用 productId 派生稳定虚拟 id，
+  // 仅要求 productId 存在即可进入投保页。
+  const canApply = status !== 'insured' && productId !== null;
+  const demoPlanId = planId ?? `demo-plan-${productId}`;
+  const demoItemId = itemId ?? `demo-item-${productId}`;
   return (
     <div className="product-status-row">
       <span className={`product-status product-status--${status}`}>
@@ -1137,7 +1234,7 @@ function ProductStatusAction({
           icon={<ShoppingCartOutlined />}
           disabled={!canApply}
           onClick={() => {
-            if (productId && planId && itemId) onApplyProduct({ productId, planId, itemId });
+            if (productId) onApplyProduct({ productId, planId: demoPlanId, itemId: demoItemId });
           }}
         >
           {status === 'uninsured' ? '去投保' : '继续投保'}
